@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess Arena Studio - Email & Google Auth</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+
+    <style>
+        :root {
+            --bg: #090d16;
+            --card-bg: #111827;
+            --card-border: #1f2937;
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --text-main: #f9fafb;
+            --text-muted: #9ca3af;
+            
+            --board-light: #e2e8f0;
+            --board-dark: #334155;
+            --highlight: #facc15;
+            --move-hint: rgba(16, 185, 129, 0.7);
+
+            --piece-white-color: #ffffff;
+            --piece-white-stroke: #000000;
+            --piece-black-color: #0f172a;
+            --piece-black-stroke: #fbbf24;
+        }
+
+        body.theme-wood { --board-light: #f0d9b5; --board-dark: #b58863; }
+        body.theme-emerald { --board-light: #e0e6d0; --board-dark: #4b7399; }
+        body.theme-midnight { --board-light: #3a4454; --board-dark: #1e232d; }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        body { display: flex; justify-content: center; align-items: center; min-height: 100vh; background-color: var(--bg); color: var(--text-main); padding: 20px; position: relative; }
+
+        .auth-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(9, 13, 22, 0.95); backdrop-filter: blur(8px); z-index: 200; display: flex; justify-content: center; align-items: center; }
+        .auth-card { background: var(--card-bg); border: 1px solid var(--card-border); padding: 32px; border-radius: 20px; text-align: center; max-width: 420px; width: 90%; box-shadow: 0 20px 50px rgba(0,0,0,0.8); }
+        .auth-card h1 { font-size: 1.6rem; margin-bottom: 6px; }
+        .auth-card p { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px; }
+        
+        .btn-group-auth { display: flex; flex-direction: column; gap: 10px; }
+        .google-btn { width: 100%; padding: 10px; background: #ffffff; color: #000; border: none; border-radius: 8px; font-weight: 700; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; transition: transform 0.2s, background 0.2s; }
+        .google-btn:hover { background: #f1f5f9; transform: translateY(-2px); }
+        
+        .divider { display: flex; align-items: center; text-align: center; margin: 16px 0; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; }
+        .divider::before, .divider::after { content: ''; flex: 1; border-bottom: 1px solid var(--card-border); }
+        .divider:not(:empty)::before { margin-right: .5em; }
+        .divider:not(:empty)::after { margin-left: .5em; }
+
+        .auth-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+        .auth-form label { font-size: 0.75rem; color: var(--text-muted); }
+        .auth-input { width: 100%; padding: 10px; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 8px; color: #fff; outline: none; font-size: 0.85rem; }
+        .auth-input:focus { border-color: var(--primary); }
+
+        .toggle-auth-mode { margin-top: 14px; font-size: 0.8rem; color: var(--text-muted); }
+        .toggle-auth-mode span { color: var(--primary); font-weight: bold; cursor: pointer; text-decoration: underline; }
+
+        .guest-btn { width: 100%; padding: 10px; background: transparent; color: var(--text-muted); border: 1px solid var(--card-border); border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; margin-top: 8px; }
+        .guest-btn:hover { background: rgba(255,255,255,0.05); color: #fff; }
+
+        .app-layout { display: flex; gap: 24px; max-width: 1320px; width: 100%; }
+
+        .side-panel { width: 340px; display: flex; flex-direction: column; gap: 16px; }
+        .card { background: var(--card-bg); padding: 18px; border-radius: 16px; border: 1px solid var(--card-border); box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+
+        .profile-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; position: relative; }
+        .avatar { width: 76px; height: 76px; border-radius: 50%; border: 3px solid var(--primary); background: #1e293b; object-fit: cover; }
+        
+        .profile-name { font-size: 1.1rem; font-weight: 700; }
+        .profile-title { font-size: 0.7rem; color: var(--warning); text-transform: uppercase; font-weight: bold; letter-spacing: 1px; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+        .stat-box { background: rgba(0,0,0,0.3); padding: 8px; border-radius: 8px; text-align: center; }
+        .stat-val { font-size: 1rem; font-weight: bold; color: var(--primary); }
+        .stat-lbl { font-size: 0.6rem; color: var(--text-muted); text-transform: uppercase; margin-top: 2px; }
+
+        .xp-container { width: 100%; }
+        .xp-header { display: flex; justify-content: space-between; font-size: 0.75rem; font-weight: bold; margin-bottom: 4px; }
+        .xp-bg { width: 100%; height: 6px; background: #1f2937; border-radius: 4px; overflow: hidden; }
+        .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--primary), var(--success)); transition: width 0.4s ease; }
+
+        .social-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .friend-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+        .tab-btn { flex: 1; padding: 6px; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 6px; color: var(--text-muted); font-size: 0.75rem; font-weight: bold; cursor: pointer; }
+        .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        .friend-input-group { display: flex; gap: 6px; margin-bottom: 10px; }
+        .input-text { flex: 1; padding: 8px 12px; background: rgba(0,0,0,0.3); border: 1px solid var(--card-border); border-radius: 8px; color: #fff; outline: none; font-size: 0.85rem; }
+        .input-text:focus { border-color: var(--primary); }
+
+        .friend-list { display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; padding-right: 4px; }
+        .friend-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid transparent; transition: all 0.2s; }
+        .friend-item:hover { border-color: var(--card-border); background: rgba(255,255,255,0.03); }
+        .friend-info { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .status-online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+        .status-ingame { background: var(--warning); box-shadow: 0 0 6px var(--warning); }
+        .status-offline { background: var(--text-muted); }
+        .friend-name { font-size: 0.85rem; font-weight: 600; }
+        .friend-lvl { font-size: 0.65rem; color: var(--text-muted); }
+
+        .guest-lock-banner { background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); padding: 10px; border-radius: 8px; font-size: 0.75rem; color: #fca5a5; text-align: center; margin-bottom: 10px; }
+
+        .main-game { flex: 1; display: flex; gap: 20px; }
+        .board-wrapper { display: flex; gap: 12px; align-items: center; }
+
+        .eval-bar-bg { width: 14px; height: 480px; background: #0f172a; border-radius: 8px; overflow: hidden; border: 1px solid var(--card-border); position: relative; }
+        .eval-bar-fill { width: 100%; height: 50%; background: #f8fafc; transition: height 0.3s ease; }
+
+        .game-area { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        
+        .player-bar { display: flex; justify-content: space-between; align-items: center; width: 480px; background: var(--card-bg); padding: 8px 14px; border-radius: 10px; border: 1px solid var(--card-border); }
+        .player-info { display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 0.85rem; }
+        .timer-box { font-family: monospace; font-size: 1.1rem; font-weight: 800; background: #000; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--card-border); color: #fff; }
+
+        .captured-container { display: flex; gap: 2px; font-size: 0.9rem; height: 20px; align-items: center; }
+
+        .board-container { position: relative; width: 480px; height: 480px; }
+        #board {
+            width: 100%; height: 100%;
+            display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+            border: 4px solid var(--card-border); border-radius: 12px; overflow: hidden; position: relative;
+        }
+
+        .square { display: flex; justify-content: center; align-items: center; font-size: 3rem; cursor: pointer; user-select: none; position: relative; }
+        .square.light { background-color: var(--board-light); }
+        .square.dark { background-color: var(--board-dark); }
+        
+        .square.selected { outline: 4px solid var(--highlight); outline-offset: -4px; z-index: 3; }
+        .square.valid-move::before { content: ''; position: absolute; width: 18px; height: 18px; background: var(--move-hint); border-radius: 50%; pointer-events: none; z-index: 2; }
+        .square.valid-capture::before { content: ''; position: absolute; width: 100%; height: 100%; border: 5px solid var(--move-hint); border-radius: 50%; pointer-events: none; z-index: 2; }
+
+        .piece { cursor: grab; z-index: 4; font-weight: bold; line-height: 1; transition: transform 0.15s ease; }
+        .piece:active { cursor: grabbing; transform: scale(1.15); }
+        .piece.white-piece {
+            color: var(--piece-white-color);
+            text-shadow: -1px -1px 0 var(--piece-white-stroke), 1px -1px 0 var(--piece-white-stroke), -1px 1px 0 var(--piece-white-stroke), 1px 1px 0 var(--piece-white-stroke), 0px 3px 6px rgba(0,0,0,0.8);
+        }
+        .piece.black-piece {
+            color: var(--piece-black-color);
+            text-shadow: -1px -1px 0 var(--piece-black-stroke), 1px -1px 0 var(--piece-black-stroke), -1px 1px 0 var(--piece-black-stroke), 1px 1px 0 var(--piece-black-stroke), 0px 3px 6px rgba(0,0,0,0.8);
+        }
+
+        .controls-panel { width: 240px; display: flex; flex-direction: column; gap: 12px; }
+        .controls { display: flex; flex-direction: column; gap: 4px; }
+        label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; font-weight: 700; }
+        select { padding: 8px 10px; background: rgba(0,0,0,0.3); color: #fff; border: 1px solid var(--card-border); border-radius: 8px; outline: none; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
+
+        .chat-widget { display: flex; flex-direction: column; height: 160px; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid var(--card-border); overflow: hidden; margin-top: 8px; }
+        .chat-messages { flex: 1; padding: 8px; overflow-y: auto; font-size: 0.75rem; display: flex; flex-direction: column; gap: 4px; }
+        .chat-msg { background: rgba(255,255,255,0.05); padding: 4px 8px; border-radius: 4px; text-align: left; }
+        .chat-msg.self { background: rgba(99, 102, 241, 0.2); align-self: flex-end; }
+        .chat-input-bar { display: flex; border-top: 1px solid var(--card-border); }
+        .chat-input { flex: 1; background: transparent; border: none; padding: 6px 8px; color: #fff; font-size: 0.75rem; outline: none; }
+
+        .action-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .btn { padding: 8px 12px; background-color: var(--primary); color: white; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; transition: all 0.2s; font-size: 0.8rem; }
+        .btn:hover { background-color: var(--primary-hover); }
+        .btn-sm { padding: 4px 8px; font-size: 0.7rem; }
+        .btn-danger { background-color: var(--danger); }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100; justify-content: center; align-items: center; }
+        .modal-content { background: var(--card-bg); border: 1px solid var(--card-border); padding: 20px; border-radius: 16px; width: 320px; text-align: center; }
+
+        .toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 1000; }
+        .toast { background: var(--card-bg); border: 1px solid var(--primary); padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; box-shadow: 0 5px 15px rgba(0,0,0,0.5); animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    </style>
+</head>
+<body>
+
+<div class="toast-container" id="toast-container"></div>
+
+<div id="auth-modal" class="auth-overlay">
+    <div class="auth-card">
+        <h1 id="auth-title">Sign In</h1>
+        <p id="auth-subtitle">Play offline against AI or sign in to challenge friends!</p>
+        
+        <div class="btn-group-auth">
+            <button class="google-btn" onclick="signInWithGoogle()">
+                <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.74-.06-1.28-.19-1.84H9v3.34h4.96c-.1.83-.64 2.08-1.84 2.92l2.84 2.2c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.84-2.2c-.76.53-1.78.9-3.12.9-2.38 0-4.41-1.57-5.13-3.72L.97 13.01C2.47 15.98 5.48 18 9 18z"/><path fill="#FBBC05" d="M3.87 10.8c-.19-.53-.3-1.1-.3-1.8s.11-1.27.28-1.8L.97 4.99C.35 6.22 0 7.57 0 9s.35 2.78.97 4.01l2.9-2.21z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0 5.48 0 2.47 2.02.97 4.99l2.9 2.21C4.59 5.05 6.62 3.58 9 3.58z"/></svg>
+                Continue with Google
+            </button>
+        </div>
+
+        <div class="divider">OR</div>
+
+        <form class="auth-form" onsubmit="handleEmailAuth(event)">
+            <div id="display-name-group" style="display: none;">
+                <label>Display Name</label>
+                <input type="text" id="auth-display-name" class="auth-input" placeholder="ChessMaster123">
+            </div>
+            <div>
+                <label>Email Address</label>
+                <input type="email" id="auth-email" class="auth-input" placeholder="player@example.com" required>
+            </div>
+            <div>
+                <label>Password</label>
+                <input type="password" id="auth-password" class="auth-input" placeholder="••••••••" required>
+            </div>
+            <button type="submit" id="auth-submit-btn" class="btn" style="width: 100%; margin-top: 6px;">Sign In</button>
+        </form>
+
+        <div class="toggle-auth-mode">
+            <span id="toggle-text">Need an account? </span>
+            <span id="toggle-link" onclick="toggleAuthMode()">Register here</span>
+        </div>
+
+        <button class="guest-btn" onclick="playAsGuest()">Play as Guest (AI Only)</button>
+    </div>
+</div>
+
+<div id="app-layout" class="app-layout">
+    <div class="side-panel">
+        <div class="card profile-card">
+            <div class="avatar-container">
+                <img id="user-avatar" class="avatar" src="https://via.placeholder.com/76?text=Guest" alt="Profile Picture">
+            </div>
+            <div>
+                <div id="user-name" class="profile-name">Guest Player</div>
+                <div id="user-title" class="profile-title">Unregistered</div>
+            </div>
+
+            <div class="xp-container">
+                <div class="xp-header">
+                    <span id="player-level">Lvl 1</span>
+                    <span id="player-xp">0 / 100 XP</span>
+                </div>
+                <div class="xp-bg">
+                    <div id="xp-fill" class="xp-fill"></div>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-box"><div id="stat-wins" class="stat-val">0</div><div class="stat-lbl">Wins</div></div>
+                <div class="stat-box"><div id="stat-losses" class="stat-val">0</div><div class="stat-lbl">Losses</div></div>
+                <div class="stat-box"><div id="stat-winrate" class="stat-val">0%</div><div class="stat-lbl">Win Rate</div></div>
+            </div>
+
+            <button id="auth-action-btn" class="btn btn-sm" onclick="openAuthModal()" style="width: 100%;">Sign In / Register</button>
+        </div>
+
+        <div class="card">
+            <div class="social-header">
+                <label>Friends System</label>
+            </div>
+
+            <div id="guest-banner" class="guest-lock-banner">
+                <b>🔒 Friend Play Locked</b><br>
+                Sign in or register to add friends & challenge players online.
+            </div>
+
+            <div class="friend-tabs">
+                <button class="tab-btn active" onclick="filterFriends('all', this)">All</button>
+                <button class="tab-btn" onclick="filterFriends('online', this)">Online</button>
+            </div>
+
+            <div class="friend-input-group">
+                <input type="text" id="friend-search-input" class="input-text" placeholder="Search or add username..." onkeyup="searchFriends()">
+                <button class="btn btn-sm" onclick="attemptAddFriend()">Add</button>
+            </div>
+
+            <div id="friend-list" class="friend-list"></div>
+        </div>
+
+        <div class="card controls">
+            <label for="theme-select">Board Theme</label>
+            <select id="theme-select" onchange="changeTheme(this.value)">
+                <option value="default">Slate (Default)</option>
+                <option value="wood">Classic Wood</option>
+                <option value="emerald">Ocean Blue</option>
+                <option value="midnight">Midnight Dark</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="main-game">
+        <div class="board-wrapper">
+            <div class="eval-bar-bg">
+                <div id="eval-fill" class="eval-bar-fill"></div>
+            </div>
+
+            <div class="game-area">
+                <div class="player-bar">
+                    <div class="player-info">
+                        <span id="opponent-label">🤖 Black (AI Bot)</span>
+                        <div id="captured-black" class="captured-container"></div>
+                    </div>
+                    <div id="timer-black" class="timer-box">05:00</div>
+                </div>
+
+                <div class="board-container">
+                    <div id="board" oncontextmenu="return false;"></div>
+                </div>
+
+                <div class="player-bar">
+                    <div class="player-info">
+                        <span>👤 White (You)</span>
+                        <div id="captured-white" class="captured-container"></div>
+                    </div>
+                    <div id="timer-white" class="timer-box">05:00</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card controls-panel">
+            <div class="chat-widget">
+                <div id="chat-messages" class="chat-messages">
+                    <div class="chat-msg"><i>Match Chat Ready.</i></div>
+                </div>
+                <div class="chat-input-bar">
+                    <input type="text" id="chat-input" class="chat-input" placeholder="Send message..." onkeypress="handleChatSubmit(event)">
+                </div>
+            </div>
+
+            <div class="action-btns">
+                <button class="btn btn-sm" onclick="undoMove()">↩ Takeback</button>
+                <button class="btn btn-sm" onclick="resetGame()">🔄 Reset</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="friend-modal" class="modal">
+    <div class="modal-content">
+        <h3 id="modal-friend-name">Friend Profile</h3>
+        <p id="modal-friend-status" style="font-size:0.8rem; color:var(--text-muted); margin-bottom: 12px;"></p>
+        <div style="display:flex; justify-content:space-around; margin-bottom:16px;">
+            <div><b id="modal-friend-lvl">Lvl 1</b><br><small>Level</small></div>
+            <div><b id="modal-friend-wins">0</b><br><small>Wins</small></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button class="btn" style="flex:1;" onclick="challengeModalFriend()">Challenge</button>
+            <button class="btn btn-danger" onclick="removeModalFriend()">Remove</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "YOUR_FIREBASE_API_KEY",
+        authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+        projectId: "YOUR_PROJECT_ID",
+        storageBucket: "YOUR_PROJECT_ID.appspot.com",
+        messagingSenderId: "SENDER_ID",
+        appId: "APP_ID"
+    };
+
+    let auth = null;
+    let googleProvider = null;
+
+    try {
+        if (typeof firebase !== 'undefined' && !firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+            auth = firebase.auth();
+            googleProvider = new firebase.auth.GoogleAuthProvider();
+        }
+    } catch (e) {
+        console.warn("Firebase running in local fallback mode.");
+    }
+
+    let currentUser = null;
+    let isGuest = true;
+    let isRegisterMode = false;
+
+    function openAuthModal() {
+        if (!isGuest && auth && currentUser) {
+            auth.signOut().then(() => {
+                playAsGuest();
+                showToast("Signed out successfully.");
+            });
+        } else {
+            document.getElementById('auth-modal').style.display = 'flex';
+        }
+    }
+
+    function toggleAuthMode() {
+        isRegisterMode = !isRegisterMode;
+        document.getElementById('auth-title').textContent = isRegisterMode ? "Create Account" : "Sign In";
+        document.getElementById('auth-subtitle').textContent = isRegisterMode ? "Register an account to play with friends!" : "Play offline against AI or sign in to challenge friends!";
+        document.getElementById('display-name-group').style.display = isRegisterMode ? "block" : "none";
+        document.getElementById('auth-submit-btn').textContent = isRegisterMode ? "Register" : "Sign In";
+        document.getElementById('toggle-text').textContent = isRegisterMode ? "Already have an account? " : "Need an account? ";
+        document.getElementById('toggle-link').textContent = isRegisterMode ? "Sign In here" : "Register here";
+    }
+
+    function playAsGuest() {
+        isGuest = true;
+        currentUser = null;
+        document.getElementById('auth-modal').style.display = 'none';
+        setupGuestProfile();
+        showToast("Playing as Guest. Log in or register to play with friends!");
+    }
+
+    function signInWithGoogle() {
+        if (!auth || firebaseConfig.apiKey === "YOUR_FIREBASE_API_KEY") {
+            currentUser = { displayName: "Google User", photoURL: "https://via.placeholder.com/76?text=Google" };
+            isGuest = false;
+            setupUserProfile(currentUser);
+            showToast("Signed in as Demo Google User!");
+            return;
+        }
+
+        auth.signInWithPopup(googleProvider)
+            .then((result) => {
+                currentUser = result.user;
+                isGuest = false;
+                setupUserProfile(currentUser);
+                showToast("Signed in with Google!");
+            })
+            .catch((error) => {
+                console.error("Auth Error:", error);
+                showToast("Google Sign-In failed.");
+            });
+    }
+
+    function handleEmailAuth(e) {
+        e.preventDefault();
+        const email = document.getElementById('auth-email').value;
+        const password = document.getElementById('auth-password').value;
+        const displayName = document.getElementById('auth-display-name').value || email.split('@')[0];
+
+        if (!auth || firebaseConfig.apiKey === "YOUR_FIREBASE_API_KEY") {
+            currentUser = { displayName: displayName, email: email, photoURL: `https://via.placeholder.com/76?text=${displayName[0].toUpperCase()}` };
+            isGuest = false;
+            setupUserProfile(currentUser);
+            showToast(isRegisterMode ? "Account registered successfully!" : "Signed in successfully!");
+            return;
+        }
+
+        if (isRegisterMode) {
+            auth.createUserWithEmailAndPassword(email, password)
+                .then((userCredential) => {
+                    return userCredential.user.updateProfile({ displayName: displayName });
+                })
+                .then(() => {
+                    currentUser = auth.currentUser;
+                    isGuest = false;
+                    setupUserProfile(currentUser);
+                    showToast("Account created successfully!");
+                })
+                .catch((error) => showToast("Registration error: " + error.message));
+        } else {
+            auth.signInWithEmailAndPassword(email, password)
+                .then((userCredential) => {
+                    currentUser = userCredential.user;
+                    isGuest = false;
+                    setupUserProfile(currentUser);
+                    showToast("Signed in successfully!");
+                })
+                .catch((error) => showToast("Sign in error: " + error.message));
+        }
+    }
+
+    if (auth) {
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                currentUser = user;
+                isGuest = false;
+                setupUserProfile(user);
+            }
+        });
+    }
+
+    function setupUserProfile(user) {
+        document.getElementById('user-name').textContent = user.displayName || user.email.split('@')[0];
+        document.getElementById('user-title').textContent = "Verified Competitor";
+        document.getElementById('user-avatar').src = user.photoURL || `https://via.placeholder.com/76?text=${(user.displayName || 'U')[0]}`;
+        document.getElementById('auth-modal').style.display = 'none';
+        document.getElementById('guest-banner').style.display = 'none';
+        document.getElementById('auth-action-btn').textContent = 'Sign Out';
+        document.getElementById('auth-action-btn').className = 'btn btn-sm btn-danger';
+        loadProfileData();
+    }
+
+    function setupGuestProfile() {
+        document.getElementById('user-name').textContent = "Guest Player";
+        document.getElementById('user-title').textContent = "Unregistered";
+        document.getElementById('user-avatar').src = "https://via.placeholder.com/76?text=Guest";
+        document.getElementById('guest-banner').style.display = 'block';
+        document.getElementById('auth-action-btn').textContent = 'Sign In / Register';
+        document.getElementById('auth-action-btn').className = 'btn btn-sm';
+        renderFriendsList();
+    }
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'move') {
+            osc.frequency.setValueAtTime(400, audioCtx.currentTime); gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+        } else if (type === 'capture') {
+            osc.frequency.setValueAtTime(200, audioCtx.currentTime); gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.12);
+        }
+        osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+    }
+
+    let profile = { level: 1, xp: 0, xpToNext: 100, wins: 0, losses: 0 };
+    let friends = [
+        { id: 1, name: "GrandmasterFlash", level: 8, wins: 42, status: "online" },
+        { id: 2, name: "PawnStar99", level: 3, wins: 12, status: "ingame" },
+        { id: 3, name: "CheckmatePro", level: 12, wins: 89, status: "offline" }
+    ];
+
+    let currentFilter = 'all', selectedFriend = null, activeOpponent = null;
+
+    function loadProfileData() {
+        const savedProfile = localStorage.getItem('chess_studio_profile');
+        if (savedProfile) profile = JSON.parse(savedProfile);
+        const savedFriends = localStorage.getItem('chess_studio_friends');
+        if (savedFriends) friends = JSON.parse(savedFriends);
+        updateProfileUI();
+        renderFriendsList();
+    }
+
+    function saveProfileData() {
+        localStorage.setItem('chess_studio_profile', JSON.stringify(profile));
+        localStorage.setItem('chess_studio_friends', JSON.stringify(friends));
+    }
+
+    function updateProfileUI() {
+        document.getElementById('player-level').textContent = `Lvl ${profile.level}`;
+        document.getElementById('player-xp').textContent = `${profile.xp} / ${profile.xpToNext} XP`;
+        document.getElementById('xp-fill').style.width = `${Math.min(100, (profile.xp / profile.xpToNext) * 100)}%`;
+        document.getElementById('stat-wins').textContent = profile.wins;
+        document.getElementById('stat-losses').textContent = profile.losses;
+        const total = profile.wins + profile.losses;
+        document.getElementById('stat-winrate').textContent = total > 0 ? `${Math.round((profile.wins / total) * 100)}%` : '0%';
+    }
+
+    function addXP(amount) {
+        profile.xp += amount;
+        if (profile.xp >= profile.xpToNext) {
+            profile.xp -= profile.xpToNext;
+            profile.level += 1;
+            profile.xpToNext = Math.round(profile.xpToNext * 1.5);
+            showToast(`🎉 Level Up! You are now Level ${profile.level}!`);
+        }
+        saveProfileData();
+        updateProfileUI();
+    }
+
+    function filterFriends(filter, btn) {
+        currentFilter = filter;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        renderFriendsList();
+    }
+
+    function renderFriendsList(query = '') {
+        const listContainer = document.getElementById('friend-list');
+        listContainer.innerHTML = '';
+        if (isGuest) {
+            listContainer.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:0.75rem; padding:10px;">Sign in to view friends.</div>`;
+            return;
+        }
+
+        const filtered = friends.filter(f => {
+            const matchesFilter = currentFilter === 'all' || (currentFilter === 'online' && f.status !== 'offline');
+            const matchesQuery = f.name.toLowerCase().includes(query.toLowerCase());
+            return matchesFilter && matchesQuery;
+        });
+
+        if (filtered.length === 0) {
+            listContainer.innerHTML = `<div style="text-align:center; color:var(--text-muted); font-size:0.75rem; padding:10px;">No friends found.</div>`;
+            return;
+        }
+
+        filtered.forEach(f => {
+            const item = document.createElement('div');
+            item.className = 'friend-item';
+            item.innerHTML = `
+                <div class="friend-info" onclick="openFriendModal(${f.id})">
+                    <div class="status-dot status-${f.status}"></div>
+                    <div>
+                        <div class="friend-name">${f.name}</div>
+                        <div class="friend-lvl">Lvl ${f.level} • ${f.status}</div>
+                    </div>
+                </div>
+                <button class="btn btn-sm" onclick="challengeFriend('${f.name}')">vs</button>
+            `;
+            listContainer.appendChild(item);
+        });
+    }
+
+    function searchFriends() {
+        const q = document.getElementById('friend-search-input').value;
+        renderFriendsList(q);
+    }
+
+    function attemptAddFriend() {
+        if (isGuest) { showToast("Sign in required to add friends!"); return; }
+        const input = document.getElementById('friend-search-input');
+        const val = input.value.trim();
+        if (!val) return;
+
+        if (friends.some(f => f.name.toLowerCase() === val.toLowerCase())) {
+            showToast("Player is already on your friends list.");
+            return;
+        }
+
+        const newFriend = { id: Date.now(), name: val, level: 1, wins: 0, status: 'online' };
+        friends.push(newFriend);
+        saveProfileData();
+        renderFriendsList();
+        input.value = '';
+        showToast(`Added ${val} to friends!`);
+    }
+
+    function openFriendModal(id) {
+        selectedFriend = friends.find(f => f.id === id);
+        if (!selectedFriend) return;
+        document.getElementById('modal-friend-name').textContent = selectedFriend.name;
+        document.getElementById('modal-friend-status').textContent = `Status: ${selectedFriend.status.toUpperCase()}`;
+        document.getElementById('modal-friend-lvl').textContent = `Lvl ${selectedFriend.level}`;
+        document.getElementById('modal-friend-wins').textContent = selectedFriend.wins;
+        document.getElementById('friend-modal').style.display = 'flex';
+    }
+
+    function challengeModalFriend() {
+        if (selectedFriend) {
+            challengeFriend(selectedFriend.name);
+            document.getElementById('friend-modal').style.display = 'none';
+        }
+    }
+
+    function removeModalFriend() {
+        if (selectedFriend) {
+            friends = friends.filter(f => f.id !== selectedFriend.id);
+            saveProfileData();
+            renderFriendsList();
+            document.getElementById('friend-modal').style.display = 'none';
+            showToast("Friend removed.");
+        }
+    }
+
+    window.onclick = function(e) {
+        const modal = document.getElementById('friend-modal');
+        if (e.target === modal) modal.style.display = 'none';
+    };
+
+    function challengeFriend(name) {
+        activeOpponent = name;
+        document.getElementById('opponent-label').textContent = `⚔️ ${name}`;
+        resetGame();
+        showToast(`Challenge started against ${name}!`);
+    }
+
+    const PIECES = {
+        'P': '♟', 'R': '♜', 'N': '♞', 'B': '♝', 'Q': '♛', 'K': '♚',
+        'p': '♟', 'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚'
+    };
+
+    const initialBoard = [
+        ['r','n','b','q','k','b','n','r'],
+        ['p','p','p','p','p','p','p','p'],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['','','','','','','',''],
+        ['P','P','P','P','P','P','P','P'],
+        ['R','N','B','Q','K','B','N','R']
+    ];
+
+    let boardState = [];
+    let turn = 'W';
+    let selectedSq = null;
+    let validMoves = [];
+    let moveHistory = [];
+    let timerWhite = 300, timerBlack = 300, timerInterval = null;
+
+    function initBoard() {
+        boardState = JSON.parse(JSON.stringify(initialBoard));
+        turn = 'W';
+        selectedSq = null;
+        validMoves = [];
+        moveHistory = [];
+        renderBoard();
+        startTimer();
+        updateEvalBar();
+    }
+
+    function renderBoard() {
+        const boardEl = document.getElementById('board');
+        boardEl.innerHTML = '';
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const sq = document.createElement('div');
+                const isLight = (r + c) % 2 === 0;
+                sq.className = `square ${isLight ? 'light' : 'dark'}`;
+                sq.dataset.row = r;
+                sq.dataset.col = c;
+
+                if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
+                    sq.classList.add('selected');
+                }
+
+                const moveCandidate = validMoves.find(m => m.r === r && m.c === c);
+                if (moveCandidate) {
+                    sq.classList.add(moveCandidate.isCapture ? 'valid-capture' : 'valid-move');
+                }
+
+                const pieceChar = boardState[r][c];
+                if (pieceChar) {
+                    const pieceEl = document.createElement('span');
+                    const isWhite = pieceChar === pieceChar.toUpperCase();
+                    pieceEl.className = `piece ${isWhite ? 'white-piece' : 'black-piece'}`;
+                    pieceEl.textContent = PIECES[pieceChar];
+                    pieceEl.draggable = true;
+                    
+                    pieceEl.addEventListener('dragstart', (e) => handleDragStart(e, r, c));
+                    sq.appendChild(pieceEl);
+                }
+
+                sq.addEventListener('click', () => handleSquareClick(r, c));
+                sq.addEventListener('dragover', (e) => e.preventDefault());
+                sq.addEventListener('drop', (e) => handleDrop(e, r, c));
+
+                boardEl.appendChild(sq);
+            }
+        }
+    }
+
+    function handleDragStart(e, r, c) {
+        if ((turn === 'W' && isBlackPiece(boardState[r][c])) || (turn === 'B' && isWhitePiece(boardState[r][c]))) {
+            e.preventDefault();
+            return;
+        }
+        selectSquare(r, c);
+        e.dataTransfer.setData('text/plain', JSON.stringify({ r, c }));
+    }
+
+    function handleDrop(e, r, c) {
+        e.preventDefault();
+        const data = e.dataTransfer.getData('text/plain');
+        if (!data) return;
+        const from = JSON.parse(data);
+        const move = validMoves.find(m => m.r === r && m.c === c);
+        if (move) {
+            executeMove(from.r, from.c, r, c);
+        }
+    }
+
+    function handleSquareClick(r, c) {
+        if (selectedSq) {
+            const move = validMoves.find(m => m.r === r && m.c === c);
+            if (move) {
+                executeMove(selectedSq.r, selectedSq.c, r, c);
+                return;
+            }
+        }
+
+        const piece = boardState[r][c];
+        if (piece && ((turn === 'W' && isWhitePiece(piece)) || (turn === 'B' && isBlackPiece(piece)))) {
+            selectSquare(r, c);
+        } else {
+            selectedSq = null;
+            validMoves = [];
+            renderBoard();
+        }
+    }
+
+    function selectSquare(r, c) {
+        selectedSq = { r, c };
+        validMoves = getValidMovesForSquare(r, c);
+        renderBoard();
+    }
+
+    function isWhitePiece(p) { return p && p === p.toUpperCase(); }
+    function isBlackPiece(p) { return p && p === p.toLowerCase(); }
+
+    function getValidMovesForSquare(r, c) {
+        const piece = boardState[r][c];
+        if (!piece) return [];
+        const moves = [];
+        const isWhite = isWhitePiece(piece);
+        const type = piece.toLowerCase();
+
+        const addMove = (nr, nc) => {
+            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) return false;
+            const target = boardState[nr][nc];
+            if (!target) {
+                moves.push({ r: nr, c: nc, isCapture: false });
+                return true;
+            }
+            if ((isWhite && isBlackPiece(target)) || (!isWhite && isWhitePiece(target))) {
+                moves.push({ r: nr, c: nc, isCapture: true });
+            }
+            return false;
+        };
+
+        if (type === 'p') {
+            const dir = isWhite ? -1 : 1;
+            const startRow = isWhite ? 6 : 1;
+            if (r + dir >= 0 && r + dir < 8 && !boardState[r + dir][c]) {
+                moves.push({ r: r + dir, c, isCapture: false });
+                if (r === startRow && !boardState[r + 2 * dir][c]) {
+                    moves.push({ r: r + 2 * dir, c, isCapture: false });
+                }
+            }
+            [-1, 1].forEach(dc => {
+                const nr = r + dir, nc = c + dc;
+                if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8) {
+                    const target = boardState[nr][nc];
+                    if (target && ((isWhite && isBlackPiece(target)) || (!isWhite && isWhitePiece(target)))) {
+                        moves.push({ r: nr, c: nc, isCapture: true });
+                    }
+                }
+            });
+        } else if (type === 'n') {
+            const offsets = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+            offsets.forEach(([dr, dc]) => addMove(r + dr, c + dc));
+        } else if (type === 'r' || type === 'b' || type === 'q') {
+            const dirs = [];
+            if (type === 'r' || type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            if (type === 'b' || type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            dirs.forEach(([dr, dc]) => {
+                let step = 1;
+                while (addMove(r + dr * step, c + dc * step)) {
+                    step++;
+                }
+            });
+        } else if (type === 'k') {
+            const dirs = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+            dirs.forEach(([dr, dc]) => addMove(r + dr, c + dc));
+        }
+
+        return moves;
+    }
+
+    function executeMove(fromR, fromC, toR, toC) {
+        const piece = boardState[fromR][fromC];
+        const target = boardState[toR][toC];
+        
+        moveHistory.push({ fromR, fromC, toR, toC, piece, target });
+
+        boardState[toR][toC] = piece;
+        boardState[fromR][fromC] = '';
+
+        if (target) {
+            playSound('capture');
+            addCapturedPiece(target);
+        } else {
+            playSound('move');
+        }
+
+        selectedSq = null;
+        validMoves = [];
+        turn = turn === 'W' ? 'B' : 'W';
+        renderBoard();
+        updateEvalBar();
+
+        if (turn === 'B' && !activeOpponent) {
+            setTimeout(makeAIMove, 400);
+        }
+    }
+
+    function undoMove() {
+        if (moveHistory.length === 0) return;
+        const last = moveHistory.pop();
+        boardState[last.fromR][last.fromC] = last.piece;
+        boardState[last.toR][last.toC] = last.target;
+        
+        if (last.target) {
+            const container = isWhitePiece(last.target) ? 'captured-black' : 'captured-white';
+            const el = document.getElementById(container);
+            if (el.lastChild) el.removeChild(el.lastChild);
+        }
+
+        turn = turn === 'W' ? 'B' : 'W';
+        selectedSq = null;
+        validMoves = [];
+        renderBoard();
+        updateEvalBar();
+        showToast("Move undone.");
+    }
+
+    function addCapturedPiece(piece) {
+        const isWhite = isWhitePiece(piece);
+        const containerId = isWhite ? 'captured-black' : 'captured-white';
+        const span = document.createElement('span');
+        span.textContent = PIECES[piece];
+        document.getElementById(containerId).appendChild(span);
+    }
+
+    function makeAIMove() {
+        const allMoves = [];
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                if (isBlackPiece(boardState[r][c])) {
+                    const moves = getValidMovesForSquare(r, c);
+                    moves.forEach(m => allMoves.push({ fromR: r, fromC: c, toR: m.r, toC: m.c, isCapture: m.isCapture }));
+                }
+            }
+        }
+
+        if (allMoves.length === 0) {
+            showToast("Game Over! White wins by checkmate/stalemate!");
+            addXP(50);
+            profile.wins += 1;
+            saveProfileData();
+            updateProfileUI();
+            return;
+        }
+
+        const captures = allMoves.filter(m => m.isCapture);
+        const chosen = captures.length > 0 ? captures[Math.floor(Math.random() * captures.length)] : allMoves[Math.floor(Math.random() * allMoves.length)];
+        executeMove(chosen.fromR, chosen.fromC, chosen.toR, chosen.toC);
+    }
+
+    function updateEvalBar() {
+        let whiteVal = 0, blackVal = 0;
+        const values = { 'p': 1, 'n': 3, 'b': 3, 'r': 5, 'q': 9, 'k': 0 };
+
+        for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+                const p = boardState[r][c];
+                if (!p) continue;
+                const val = values[p.toLowerCase()] || 0;
+                if (isWhitePiece(p)) whiteVal += val; else blackVal += val;
+            }
+        }
+
+        const total = whiteVal + blackVal || 1;
+        const pct = Math.max(10, Math.min(90, (whiteVal / total) * 100));
+        document.getElementById('eval-fill').style.height = `${pct}%`;
+    }
+
+    function startTimer() {
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            if (turn === 'W') {
+                timerWhite--;
+                if (timerWhite <= 0) { clearInterval(timerInterval); showToast("Time's up! Black wins!"); }
+            } else {
+                timerBlack--;
+                if (timerBlack <= 0) { clearInterval(timerInterval); showToast("Time's up! White wins!"); }
+            }
+            updateTimerDisplay();
+        }, 1000);
+    }
+
+    function updateTimerDisplay() {
+        document.getElementById('timer-white').textContent = formatTime(timerWhite);
+        document.getElementById('timer-black').textContent = formatTime(timerBlack);
+    }
+
+    function formatTime(sec) {
+        const m = Math.floor(sec / 60).toString().padStart(2, '0');
+        const s = (sec % 60).toString().padStart(2, '0');
+        return `${m}:${s}`;
+    }
+
+    function resetGame() {
+        timerWhite = 300; timerBlack = 300;
+        document.getElementById('captured-white').innerHTML = '';
+        document.getElementById('captured-black').innerHTML = '';
+        initBoard();
+        showToast("Board reset for a new match!");
+    }
+
+    function changeTheme(theme) {
+        document.body.className = theme === 'default' ? '' : `theme-${theme}`;
+    }
+
+    function handleChatSubmit(e) {
+        if (e.key === 'Enter') {
+            const input = document.getElementById('chat-input');
+            const txt = input.value.trim();
+            if (!txt) return;
+
+            const box = document.getElementById('chat-messages');
+            const msg = document.createElement('div');
+            msg.className = 'chat-msg self';
+            msg.textContent = txt;
+            box.appendChild(msg);
+            box.scrollTop = box.scrollHeight;
+            input.value = '';
+
+            if (!activeOpponent) {
+                setTimeout(() => {
+                    const reply = document.createElement('div');
+                    reply.className = 'chat-msg';
+                    reply.textContent = "🤖 Bot: Good move! Keep playing.";
+                    box.appendChild(reply);
+                    box.scrollTop = box.scrollHeight;
+                }, 600);
+            }
+        }
+    }
+
+    function showToast(text) {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.textContent = text;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+    }
+
+    window.onload = function() {
+        loadProfileData();
+        initBoard();
+    };
+</script>
+</body>
+</html>
